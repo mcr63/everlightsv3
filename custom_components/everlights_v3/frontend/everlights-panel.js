@@ -704,6 +704,7 @@ input[type=range] { width: 100%; min-width: 0; height: 40px; margin: 0; accent-c
 .gal-head h2 { margin-right: auto; }
 .gal-filter { margin: 12px 0; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 10px; }
+.gallery-folder { grid-column: 1 / -1; font-weight: 600; font-size: 0.85em; opacity: 0.7; margin: 6px 2px 0; }
 .pcard {
   display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--el-divider);
   background: var(--el-card); overflow: hidden; min-width: 0;
@@ -1225,9 +1226,17 @@ input[type=range] { width: 100%; min-width: 0; height: 40px; margin: 0; accent-c
           const presets=await this._hass.callWS({type:'everlights_v3/presets',entry_id:entry});
           for (const c of this._cards.values()) { this._io.unobserve(c.el); c.strip.destroy(); }
           this._cards.clear(); this._configs.clear(); this._gallery.replaceChildren();
-          for (const p of presets.filter(p=>!p.builtin)) {
-            this._configs.set(p.id,{status:'ok',config:p,parsed:{colors:p.pattern || [],effects:cleanEffects(p.effects)}});
-            const c=this._createCard(p.id); c.nameEl.textContent=p.alias; this._gallery.append(c.el);
+          const saved=presets.filter(p=>!p.builtin);
+          const folderOf=p=>((Array.isArray(p.groups) && p.groups[0]) || '').replace(/\/+$/,'') || 'Other';
+          const folders=new Map();
+          for (const p of saved) { const f=folderOf(p); if (!folders.has(f)) folders.set(f,[]); folders.get(f).push(p); }
+          const showHeaders=folders.size>1;
+          for (const [folder,items] of [...folders].sort((a,b)=>a[0].localeCompare(b[0]))) {
+            if (showHeaders) this._gallery.append(el('div',{class:'gallery-folder',text:folder.split('/').filter(Boolean).pop() || folder}));
+            for (const p of items) {
+              this._configs.set(p.id,{status:'ok',config:p,parsed:{colors:p.pattern || [],effects:cleanEffects(p.effects)}});
+              const c=this._createCard(p.id); c.nameEl.textContent=p.alias; this._gallery.append(c.el);
+            }
           }
           this._galCount.textContent=String(this._cards.size);
           this._galEmpty.hidden=!!this._cards.size; this._galEmpty.textContent='No saved patterns yet.';

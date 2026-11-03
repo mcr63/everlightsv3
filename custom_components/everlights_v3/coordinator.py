@@ -29,12 +29,22 @@ class BridgeCoordinator(DataUpdateCoordinator):
         try:
             bridge = await self.api.request("GET")
             zones = await self.api.request("GET", "/zones")
-            presets = await self.api.request("GET", "/sequences")
+            try:
+                presets = await self.api.request("GET", "/sequences")
+            except ApiError as err:
+                # A malformed /sequences body must not take lights and sensors down.
+                LOGGER.warning("Bridge returned an unreadable preset list: %s", err)
+                presets = []
+            if not isinstance(presets, list):
+                LOGGER.warning(
+                    "Bridge preset list was %s, not a list; ignoring it",
+                    type(presets).__name__,
+                )
+                presets = []
             if (
                 not isinstance(bridge, dict)
                 or not bridge.get("serial")
                 or not isinstance(zones, list)
-                or not isinstance(presets, list)
             ):
                 raise ApiError("Invalid bridge data")
             result = {}
