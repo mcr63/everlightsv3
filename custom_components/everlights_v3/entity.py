@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import ApiError
 from .const import DOMAIN
 
 
@@ -41,3 +43,15 @@ class ZoneEntity(CoordinatorEntity):
     @property
     def available(self):
         return super().available and self.serial in self.coordinator.data["zones"]
+
+    def reports(self, key):
+        """Return True when the zone payload includes this field (even if null)."""
+        return key in self.zone
+
+    async def zone_write(self, method, *args):
+        """Send a zone setting to the bridge, then refresh the coordinator."""
+        try:
+            await getattr(self.coordinator.api, method)(self.serial, *args)
+        except ApiError as err:
+            raise HomeAssistantError(f"EverLights bridge rejected {method}") from err
+        await self.coordinator.async_request_refresh()

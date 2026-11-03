@@ -30,6 +30,54 @@
       }
     }
   },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Temperature"
+      },
+      "supply_voltage": {
+        "name": "Supply voltage"
+      },
+      "current": {
+        "name": "Current"
+      },
+      "firmware_version": {
+        "name": "Firmware version"
+      },
+      "led_count": {
+        "name": "LED count"
+      }
+    },
+    "number": {
+      "led_count": {
+        "name": "LED count"
+      }
+    },
+    "select": {
+      "color_order": {
+        "name": "Color order",
+        "state": {
+          "rgb": "RGB",
+          "rbg": "RBG",
+          "grb": "GRB",
+          "gbr": "GBR",
+          "brg": "BRG",
+          "bgr": "BGR",
+          "rgbw": "RGBW",
+          "rbgw": "RBGW",
+          "grbw": "GRBW",
+          "gbrw": "GBRW",
+          "brgw": "BRGW",
+          "bgrw": "BGRW"
+        }
+      }
+    },
+    "button": {
+      "reboot": {
+        "name": "Reboot"
+      }
+    }
+  },
   "services": {
     "set_pattern": {
       "name": "Set pattern",
