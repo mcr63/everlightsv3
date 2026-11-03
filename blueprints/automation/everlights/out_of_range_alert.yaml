@@ -1,0 +1,160 @@
+blueprint:
+  name: EverLights v3 — zone temperature / voltage out-of-range alert
+  description: >
+    Alert when an EverLights v3 zone's temperature OR supply-voltage sensor
+    leaves a configurable range and stays out of range for a set duration
+    (the "for" duration gives hysteresis so a brief spike does not spam you).
+
+    The alert action is an input. The DEFAULT is quiet — a logbook entry plus a
+    persistent notification in the Home Assistant UI, with NO phone push. To get
+    a loud alert, set the Alert action input explicitly (for example a
+    notify.mobile_app_* call).
+
+    Default thresholds are starting points for an outdoor LED controller and are
+    all inputs; adjust them to your hardware. Temperature is compared in °C and
+    supply voltage in volts (the units the integration registers these sensors
+    with). If you changed a sensor's unit, set the thresholds in that unit.
+  domain: automation
+  author: EverLights v3 integration
+  source_url: https://github.com/mcr63/everlightsv3/blob/main/blueprints/automation/everlights/out_of_range_alert.yaml
+  input:
+    sensors:
+      name: Sensors
+      icon: mdi:thermometer-alert
+      input:
+        temperature_sensor:
+          name: Zone temperature sensor
+          description: The zone's Temperature sensor (sensor.<zone>_temperature).
+          selector:
+            entity:
+              filter:
+                - integration: everlights_v3
+                  domain: sensor
+                  device_class: temperature
+        voltage_sensor:
+          name: Zone supply-voltage sensor
+          description: The zone's Supply voltage sensor (sensor.<zone>_supply_voltage).
+          selector:
+            entity:
+              filter:
+                - integration: everlights_v3
+                  domain: sensor
+                  device_class: voltage
+    thresholds:
+      name: Thresholds
+      icon: mdi:arrow-expand-vertical
+      input:
+        temp_min:
+          name: Minimum temperature (°C)
+          description: Alert below this. Default -20 °C (about -4 °F).
+          default: -20
+          selector:
+            number:
+              min: -40
+              max: 40
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+        temp_max:
+          name: Maximum temperature (°C)
+          description: Alert above this. Default 70 °C (about 158 °F — a controller baking in direct sun).
+          default: 70
+          selector:
+            number:
+              min: 40
+              max: 125
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+        volt_min:
+          name: Minimum supply voltage (V)
+          description: Alert below this. Default 10.5 V (sag on a 12 V-nominal supply).
+          default: 10.5
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 0.1
+              unit_of_measurement: "V"
+              mode: box
+        volt_max:
+          name: Maximum supply voltage (V)
+          description: Alert above this. Default 14.0 V (over-voltage on a 12 V-nominal supply).
+          default: 14.0
+          selector:
+            number:
+              min: 0
+              max: 30
+              step: 0.1
+              unit_of_measurement: "V"
+              mode: box
+    alert_duration:
+      name: Out-of-range duration (hysteresis)
+      description: >
+        The sensor must stay out of range for this long before the alert fires.
+        Prevents a momentary spike from spamming you.
+      default:
+        minutes: 5
+      selector:
+        duration: {}
+    alert_action:
+      name: Alert action
+      description: >
+        What to do when a reading is out of range. DEFAULT is quiet: a logbook
+        entry and a persistent notification in the UI. Replace this to get a loud
+        alert such as a phone push (notify.mobile_app_*). The variables {{ reason }},
+        {{ tripped_entity }}, {{ tripped_value }} and {{ tripped_name }} are
+        available inside your action.
+      default:
+        - action: logbook.log
+          data:
+            name: EverLights alert
+            message: "{{ tripped_name }} out of range: {{ reason }} (value {{ tripped_value }})"
+            entity_id: "{{ tripped_entity }}"
+        - action: persistent_notification.create
+          data:
+            title: EverLights zone out of range
+            notification_id: "everlights_oor_{{ tripped_entity }}"
+            message: "{{ tripped_name }} reported {{ tripped_value }} — {{ reason }}."
+      selector:
+        action: {}
+mode: queued
+max: 10
+variables:
+  temp_min: !input temp_min
+  temp_max: !input temp_max
+  volt_min: !input volt_min
+  volt_max: !input volt_max
+trigger:
+  - platform: numeric_state
+    entity_id: !input temperature_sensor
+    above: !input temp_max
+    for: !input alert_duration
+    id: temp_high
+  - platform: numeric_state
+    entity_id: !input temperature_sensor
+    below: !input temp_min
+    for: !input alert_duration
+    id: temp_low
+  - platform: numeric_state
+    entity_id: !input voltage_sensor
+    above: !input volt_max
+    for: !input alert_duration
+    id: volt_high
+  - platform: numeric_state
+    entity_id: !input voltage_sensor
+    below: !input volt_min
+    for: !input alert_duration
+    id: volt_low
+action:
+  - variables:
+      tripped_entity: "{{ trigger.entity_id }}"
+      tripped_name: "{{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}"
+      tripped_value: "{{ trigger.to_state.state }}{{ ' ' ~ (state_attr(trigger.entity_id, 'unit_of_measurement') or '') }}"
+      reason: >-
+        {% if trigger.id == 'temp_high' %}temperature above {{ temp_max }} °C
+        {% elif trigger.id == 'temp_low' %}temperature below {{ temp_min }} °C
+        {% elif trigger.id == 'volt_high' %}supply voltage above {{ volt_max }} V
+        {% else %}supply voltage below {{ volt_min }} V{% endif %}
+  - choose: []
+    default: !input alert_action

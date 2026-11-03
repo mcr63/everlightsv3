@@ -1,0 +1,83 @@
+blueprint:
+  name: EverLights v3 — schedule a zone (sunset on / time off)
+  description: >
+    Turn an EverLights v3 zone ON at sunset (with an optional offset) and OFF at
+    a fixed time (default 23:00). At on-time you can apply a saved preset by its
+    alias or ID; leave the preset blank to just turn the light on and restore its
+    last pattern.
+
+    Preset aliases come from your bridge — they are the names shown in the
+    EverLights sidebar panel and in the light's effect list. This blueprint uses
+    the everlights_v3.play_preset action, so any factory or user preset works.
+  domain: automation
+  author: EverLights v3 integration
+  source_url: https://github.com/mcr63/everlightsv3/blob/main/blueprints/automation/everlights/schedule_zone.yaml
+  input:
+    target_light:
+      name: Zone light
+      description: The EverLights v3 zone light to control.
+      selector:
+        entity:
+          filter:
+            - integration: everlights_v3
+              domain: light
+    on_preset:
+      name: Preset at on-time (optional)
+      description: >
+        Preset alias or ID to play when the zone turns on. Leave blank to simply
+        turn the light on (restores the last pattern, or warm white on first run).
+      default: ""
+      selector:
+        text: {}
+    sunset_offset:
+      name: Sunset offset
+      description: >
+        Offset applied to sunset, as HH:MM:SS. Use a negative value like
+        "-00:30:00" to come on before sunset, or "00:20:00" for after.
+      default: "00:00:00"
+      selector:
+        text: {}
+    off_time:
+      name: Off time
+      description: Time of day to turn the zone off.
+      default: "23:00:00"
+      selector:
+        time: {}
+mode: single
+variables:
+  on_preset: !input on_preset
+  target_light: !input target_light
+trigger:
+  - platform: sun
+    event: sunset
+    offset: !input sunset_offset
+    id: turn_on
+  - platform: time
+    at: !input off_time
+    id: turn_off
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: turn_on
+        sequence:
+          - choose:
+              - conditions:
+                  - "{{ on_preset | trim | length > 0 }}"
+                sequence:
+                  - action: everlights_v3.play_preset
+                    target:
+                      entity_id: !input target_light
+                    data:
+                      preset: !input on_preset
+            default:
+              - action: light.turn_on
+                target:
+                  entity_id: !input target_light
+      - conditions:
+          - condition: trigger
+            id: turn_off
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: !input target_light

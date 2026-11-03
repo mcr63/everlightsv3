@@ -1,0 +1,217 @@
+# EverLights v3 — holiday schedule examples
+# =============================================================================
+# One automation per holiday. Each applies an EverLights preset by its ALIAS
+# during the holiday's date window, on a sunset-on / 23:00-off cadence.
+#
+# IMPORTANT — read before using:
+#   * The everlights_v3 integration does NOT ship holiday presets in code.
+#     Presets live on your bridge (factory presets plus any you save) and are
+#     referenced by alias. The aliases below (e.g. "Christmas", "Halloween")
+#     are PLACEHOLDERS. Open the EverLights sidebar panel, note the exact alias
+#     of each preset you want, and edit the `preset:` values to match. You can
+#     also point these at your own saved presets.
+#   * Presets are NOT date-tagged anywhere in the integration, so the date
+#     windows below are a sensible, fully editable mapping — change the month/
+#     day ranges to taste. Windows use the device's local date.
+#   * Replace `light.front_lights` with your zone light entity_id. If you run
+#     more than one zone, duplicate the automation per zone or list several
+#     entity_ids under target.
+#
+# Each automation:
+#   - turns the zone ON at sunset while the date is inside the window
+#   - plays the holiday preset at on-time
+#   - turns the zone OFF at 23:00
+# The date condition is also checked at 23:00 so off always runs in-season.
+#
+# Default date windows (editable):
+#   Valentine's Day     Feb 7  – Feb 14
+#   St. Patrick's Day   Mar 10 – Mar 17
+#   Independence Day    Jun 28 – Jul 5
+#   Halloween           Oct 17 – Oct 31
+#   Thanksgiving        Nov 20 – Nov 28
+#   Christmas           Nov 29 – Dec 26
+#   New Year            Dec 27 – Jan 2   (spans year end)
+# =============================================================================
+
+# --- Valentine's Day -------------------------------------------------------
+- alias: EverLights — Valentine's Day schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    # In window: Feb 7–14
+    - "{{ now().month == 2 and 7 <= now().day <= 14 }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "Valentines"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- St. Patrick's Day -----------------------------------------------------
+- alias: EverLights — St. Patrick's Day schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ now().month == 3 and 10 <= now().day <= 17 }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "St Patricks"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- Independence Day ------------------------------------------------------
+- alias: EverLights — Independence Day schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ (now().month == 6 and now().day >= 28) or (now().month == 7 and now().day <= 5) }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "Independence Day"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- Halloween -------------------------------------------------------------
+- alias: EverLights — Halloween schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ now().month == 10 and 17 <= now().day <= 31 }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "Halloween"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- Thanksgiving ----------------------------------------------------------
+- alias: EverLights — Thanksgiving schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ now().month == 11 and 20 <= now().day <= 28 }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "Thanksgiving"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- Christmas -------------------------------------------------------------
+- alias: EverLights — Christmas schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ (now().month == 11 and now().day >= 29) or (now().month == 12 and now().day <= 26) }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "Christmas"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
+
+# --- New Year (spans year end) ---------------------------------------------
+- alias: EverLights — New Year schedule
+  mode: single
+  trigger:
+    - platform: sun
+      event: sunset
+      id: turn_on
+    - platform: time
+      at: "23:00:00"
+      id: turn_off
+  condition:
+    - "{{ (now().month == 12 and now().day >= 27) or (now().month == 1 and now().day <= 2) }}"
+  action:
+    - choose:
+        - conditions: "{{ trigger.id == 'turn_on' }}"
+          sequence:
+            - action: everlights_v3.play_preset
+              target:
+                entity_id: light.front_lights
+              data:
+                preset: "New Year"   # <-- edit to your bridge's alias
+      default:
+        - action: light.turn_off
+          target:
+            entity_id: light.front_lights
