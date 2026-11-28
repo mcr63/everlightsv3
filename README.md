@@ -12,11 +12,17 @@ Requires Home Assistant 2024.10.0 or later. For manual installation, copy `custo
 
 ## Options and entities
 
-Each bridge has options for polling interval (10 seconds by default, range 5–300), clock synchronization (enabled), and sidebar panel (enabled). Changing options reloads the integration.
+Each bridge has options for polling interval (10 seconds by default, range 5–300), clock synchronization (enabled), sidebar panel (enabled), and instant updates (enabled). Changing options reloads the integration.
 
 Each zone has an RGB light and a Playlist switch. Lights expose current pattern, effects, and alias as attributes. Zone diagnostics include RSSI, SNR, and reboot count. Bridge diagnostics include reboot count, cloud outage duration, firmware, and Cloud reachable. Noisy diagnostic entities start disabled; enable them in the entity settings if needed.
 
 The bridge updates active state a few seconds after a command. The integration requests a refresh after five seconds. Brightness scales pattern RGB channels; the bridge has no separate brightness field. An unscaled pattern is kept in memory and restored across Home Assistant restarts to avoid rounding loss when changing brightness repeatedly. Plain turn-on restores the previous pattern, or starts with warm white `FF9A3C`.
+
+## Instant updates
+
+Bridges running LoRa Lights firmware offer an event stream at `/v1/stream`. The integration listens to it and refreshes within a second of any change, including changes made outside Home Assistant. While the stream is connected, polling slows to every five minutes as a safety net. If the stream drops, polling returns to the normal interval at once and the integration reconnects with backoff (1 to 60 seconds).
+
+Bridges without the stream, such as the vendor EverLights bridge, answer 404. The integration then keeps polling as before and does not try the stream again until it is reloaded. You can turn the stream off with the **Instant updates** option. The stream's status is in the integration's diagnostics and in the **Push updates** diagnostic entity, which starts disabled.
 
 ## Services
 

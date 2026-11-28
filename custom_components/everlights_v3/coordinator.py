@@ -1,29 +1,65 @@
-"""Polling and shared bridge runtime."""
+"""Polling, push stream, and shared bridge runtime."""
 
 from __future__ import annotations
 
+import asyncio
+import json
+import random
 from datetime import timedelta
 from urllib.parse import quote
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
-from .api import ApiError
-from .const import DOMAIN, LOGGER
+from .api import ApiError, SseParser, StreamUnsupported
+from .const import (
+    DOMAIN,
+    LOGGER,
+    PUSH_POLL_INTERVAL,
+    STREAM_BACKOFF_MAX,
+    STREAM_BACKOFF_MIN,
+    STREAM_DEBOUNCE,
+    STREAM_READ_TIMEOUT,
+)
+
+# Cooldown between coordinator refreshes requested by entities or the stream.
+# The Home Assistant default is 10 s, which would hold back a second change
+# arriving soon after the first and defeat push updates.
+REQUEST_REFRESH_COOLDOWN = 1.0
 
 
 class BridgeCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry, api):
+        self.poll_interval = timedelta(seconds=entry.options.get("scan_interval", 10))
         super().__init__(
             hass,
             LOGGER,
             name=DOMAIN,
-            update_interval=timedelta(seconds=entry.options.get("scan_interval", 10)),
+            update_interval=self.poll_interval,
+            request_refresh_debouncer=Debouncer(
+                hass, LOGGER, cooldown=REQUEST_REFRESH_COOLDOWN, immediate=True
+            ),
         )
         self.api = api
         self.entry = entry
         self.lights = {}
         self.pending_refreshes = set()
+        self.stream = StreamListener(hass, self)
+
+    @callback
+    def set_push_healthy(self, healthy: bool) -> None:
+        """Poll slowly while the stream is up; return to normal when it drops."""
+        if healthy:
+            self.update_interval = max(self.poll_interval, PUSH_POLL_INTERVAL)
+            return
+        if self.update_interval == self.poll_interval:
+            return
+        self.update_interval = self.poll_interval
+        # Catch up on anything missed and reschedule at the normal interval.
+        self.hass.async_create_task(self.async_request_refresh())
 
     async def _async_update_data(self):
         try:
@@ -59,6 +95,167 @@ class BridgeCoordinator(DataUpdateCoordinator):
 
         cancel = async_call_later(self.hass, 5, refresh)
         self.pending_refreshes.add(cancel)
+
+
+def backoff_delay(attempt: int, rand=None) -> float:
+    """Exponential reconnect delay: about 1 s, 2 s, 4 s ... up to 60 s.
+
+    Up to 20 % jitter is taken off so bridges and restarts do not line up.
+    """
+    base = min(STREAM_BACKOFF_MAX, STREAM_BACKOFF_MIN * 2 ** max(attempt - 1, 0))
+    return base * (1 - 0.2 * (rand or random.random)())
+
+
+class StreamListener:
+    """Keep GET /v1/stream open and refresh the coordinator on change events."""
+
+    def __init__(self, hass, coordinator: BridgeCoordinator):
+        self.hass = hass
+        self.coordinator = coordinator
+        self.state = "off"
+        self.connected = False
+        self.disabled_reason = None
+        self.last_error = None
+        self.last_event = None
+        self.last_connected = None
+        self.reconnect_count = 0
+        self.boot = None
+        self.firmware = None
+        self._failures = 0
+        self._task = None
+        self._listeners = []
+        self._debouncer = Debouncer(
+            hass,
+            LOGGER,
+            cooldown=STREAM_DEBOUNCE,
+            immediate=False,
+            function=coordinator.async_request_refresh,
+        )
+
+    @callback
+    def start(self) -> None:
+        if self._task is not None:
+            return
+        self.state = "connecting"
+        # Background tasks are cancelled on unload and at Home Assistant stop.
+        self._task = self.coordinator.entry.async_create_background_task(
+            self.hass, self._run(), f"{DOMAIN} push stream"
+        )
+
+    async def async_stop(self) -> None:
+        self._debouncer.async_cancel()
+        task, self._task = self._task, None
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                if (current := asyncio.current_task()) and current.cancelling():
+                    raise
+        self.connected = False
+
+    @callback
+    def async_add_listener(self, update_callback):
+        self._listeners.append(update_callback)
+
+        def remove():
+            if update_callback in self._listeners:
+                self._listeners.remove(update_callback)
+
+        return remove
+
+    @callback
+    def _set_state(self, state: str) -> None:
+        changed = state != self.state
+        self.state = state
+        self.connected = state == "connected"
+        self.coordinator.set_push_healthy(self.connected)
+        if changed:
+            for update_callback in list(self._listeners):
+                update_callback()
+
+    def as_dict(self) -> dict:
+        return {
+            "enabled": self.coordinator.entry.options.get("push_updates", True),
+            "state": self.state,
+            "connected": self.connected,
+            "last_event": self.last_event.isoformat() if self.last_event else None,
+            "last_connected": (
+                self.last_connected.isoformat() if self.last_connected else None
+            ),
+            "reconnect_count": self.reconnect_count,
+            "disabled_reason": self.disabled_reason,
+            "last_error": self.last_error,
+            "boot": self.boot,
+            "firmware": self.firmware,
+            "poll_interval": self.coordinator.update_interval.total_seconds(),
+        }
+
+    async def _wait(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+
+    async def _run(self) -> None:
+        while True:
+            try:
+                await self._listen()
+                self.last_error = "Stream closed by bridge"
+            except StreamUnsupported as err:
+                self.disabled_reason = str(err)
+                LOGGER.info(
+                    "Bridge has no push stream (%s); using polling until reload", err
+                )
+                self._set_state("unsupported")
+                return
+            except asyncio.CancelledError:
+                raise
+            except TimeoutError:
+                self.last_error = f"No data for {STREAM_READ_TIMEOUT} s"
+            except Exception as err:  # noqa: BLE001 - never let the task die
+                self.last_error = str(err) or type(err).__name__
+            self._failures += 1
+            delay = backoff_delay(self._failures)
+            LOGGER.debug(
+                "Push stream down (%s); retrying in %.1f s", self.last_error, delay
+            )
+            self._set_state("disconnected")
+            await self._wait(delay)
+            self.reconnect_count += 1
+            self._set_state("connecting")
+
+    async def _listen(self) -> None:
+        parser = SseParser()
+        async with self.coordinator.api.stream() as content:
+            while True:
+                async with asyncio.timeout(STREAM_READ_TIMEOUT):
+                    chunk = await content.readany()
+                if not chunk:
+                    return
+                for event in parser.feed(chunk):
+                    self._handle(event)
+
+    @callback
+    def _handle(self, event) -> None:
+        self.last_event = dt_util.utcnow()
+        if event.event == "hello":
+            try:
+                hello = json.loads(event.data)
+            except ValueError:
+                hello = {}
+            if not isinstance(hello, dict):
+                hello = {}
+            boot = hello.get("boot")
+            reconnect = self.last_connected is not None
+            rebooted = self.boot is not None and boot != self.boot
+            self.boot, self.firmware = boot, hello.get("fw")
+            self.last_connected = self.last_event
+            self.last_error = None
+            self._failures = 0
+            self._set_state("connected")
+            if reconnect or rebooted:
+                # Changes may have been missed while disconnected or rebooting.
+                self.hass.async_create_task(self.coordinator.async_request_refresh())
+        elif event.event == "change":
+            self.hass.async_create_task(self._debouncer.async_call())
 
 
 type EverlightsConfigEntry = ConfigEntry[BridgeCoordinator]

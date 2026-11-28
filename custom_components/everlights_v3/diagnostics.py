@@ -14,6 +14,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "bridge": data["bridge"],
             "zones": list(data["zones"].values()),
             "presets": data["presets"],
+            "stream": entry.runtime_data.stream.as_dict(),
         },
         {
             "serial",

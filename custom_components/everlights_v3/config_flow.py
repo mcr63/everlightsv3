@@ -63,6 +63,9 @@ class OptionsFlow(config_entries.OptionsFlow):
                     vol.Required(
                         "show_panel", default=opts.get("show_panel", True)
                     ): bool,
+                    vol.Required(
+                        "push_updates", default=opts.get("push_updates", True)
+                    ): bool,
                 }
             ),
         )
