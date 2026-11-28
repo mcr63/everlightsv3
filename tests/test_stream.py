@@ -120,6 +120,34 @@ async def test_change_burst_causes_one_refresh(hass, bridge, waits):
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_change_during_refresh_is_not_lost(hass, bridge, waits):
+    live = LiveResponse()
+    stream_responses(bridge, [live])
+    entry = await setup(hass)
+    live.send(HELLO % 1)
+    await settle(hass)
+    # Make GET /v1/zones hang until released, so a refresh is "in flight".
+    zones = next(m for m in bridge._mocks if str(m._url) == URL + "/zones")
+    gate, started = asyncio.Event(), asyncio.Event()
+    payload = zones._response
+
+    async def slow(method, url, data):
+        started.set()
+        await gate.wait()
+        return AiohttpClientMockResponse("GET", YURL(URL + "/zones"), response=payload)
+
+    zones.side_effect = slow
+    before = zone_fetches(bridge)
+    live.send(CHANGE)  # change A starts refresh R1
+    await asyncio.wait_for(started.wait(), 2)
+    live.send(CHANGE)  # change B arrives while R1 is still running
+    await settle(hass)
+    gate.set()
+    await settle(hass, 0.6)
+    assert zone_fetches(bridge) == before + 2  # R1 plus one catch-up for B
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_404_disables_stream_and_polling_continues(hass, bridge, freezer):
     from datetime import timedelta
 
@@ -203,7 +231,7 @@ async def test_poll_interval_switching(hass, bridge, waits):
     assert coordinator.update_interval.total_seconds() == 300
     before = zone_fetches(bridge)
     first.end()
-    await settle(hass)
+    await settle(hass, 0.5)
     # Stream down: back to normal polling at once, with a catch-up refresh.
     assert coordinator.update_interval.total_seconds() == 10
     assert zone_fetches(bridge) == before + 1

@@ -59,7 +59,7 @@ class BridgeCoordinator(DataUpdateCoordinator):
             return
         self.update_interval = self.poll_interval
         # Catch up on anything missed and reschedule at the normal interval.
-        self.hass.async_create_task(self.async_request_refresh())
+        self.stream.request_refresh()
 
     async def _async_update_data(self):
         try:
@@ -124,13 +124,8 @@ class StreamListener:
         self._failures = 0
         self._task = None
         self._listeners = []
-        self._debouncer = Debouncer(
-            hass,
-            LOGGER,
-            cooldown=STREAM_DEBOUNCE,
-            immediate=False,
-            function=coordinator.async_request_refresh,
-        )
+        self._change_seq = 0
+        self._refresher = None
 
     @callback
     def start(self) -> None:
@@ -143,16 +138,38 @@ class StreamListener:
         )
 
     async def async_stop(self) -> None:
-        self._debouncer.async_cancel()
-        task, self._task = self._task, None
-        if task is not None and not task.done():
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                if (current := asyncio.current_task()) and current.cancelling():
-                    raise
+        for name in ("_refresher", "_task"):
+            task = getattr(self, name)
+            setattr(self, name, None)
+            if task is not None and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    if (current := asyncio.current_task()) and current.cancelling():
+                        raise
         self.connected = False
+
+    @callback
+    def request_refresh(self) -> None:
+        """Mark the bridge data stale; one refresher task catches up.
+
+        A burst of calls within STREAM_DEBOUNCE gives one refresh. A call that
+        arrives while a refresh is running gives one more refresh after it, so
+        no change is lost (HA's request debouncer can drop such a call).
+        """
+        self._change_seq += 1
+        if self._refresher is None or self._refresher.done():
+            self._refresher = self.coordinator.entry.async_create_background_task(
+                self.hass, self._refresh_loop(), f"{DOMAIN} push refresh"
+            )
+
+    async def _refresh_loop(self) -> None:
+        done = None
+        while done != self._change_seq:
+            await asyncio.sleep(STREAM_DEBOUNCE)
+            done = self._change_seq
+            await self.coordinator.async_refresh()
 
     @callback
     def async_add_listener(self, update_callback):
@@ -253,9 +270,9 @@ class StreamListener:
             self._set_state("connected")
             if reconnect or rebooted:
                 # Changes may have been missed while disconnected or rebooting.
-                self.hass.async_create_task(self.coordinator.async_request_refresh())
+                self.request_refresh()
         elif event.event == "change":
-            self.hass.async_create_task(self._debouncer.async_call())
+            self.request_refresh()
 
 
 type EverlightsConfigEntry = ConfigEntry[BridgeCoordinator]
