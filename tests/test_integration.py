@@ -52,6 +52,8 @@ def bridge(aioclient_mock):
             }
         ],
     )
+    # Vendor bridges and older firmware have no push stream.
+    aioclient_mock.get(URL + "/stream", status=404)
     return aioclient_mock
 
 

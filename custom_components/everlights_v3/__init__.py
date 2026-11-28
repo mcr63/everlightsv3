@@ -268,12 +268,15 @@ async def async_setup_entry(hass, entry: EverlightsConfigEntry):
             async_track_time_interval(hass, scheduled_sync, timedelta(hours=6))
         )
     await update_panel(hass)
+    if entry.options.get("push_updates", True):
+        coordinator.stream.start()
     return True
 
 
 async def async_unload_entry(hass, entry: EverlightsConfigEntry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    await entry.runtime_data.stream.async_stop()
     for cancel in entry.runtime_data.pending_refreshes:
         cancel()
     entry.runtime_data.pending_refreshes.clear()

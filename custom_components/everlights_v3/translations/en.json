@@ -25,7 +25,11 @@
         "data": {
           "scan_interval": "Polling interval (seconds)",
           "clock_sync": "Synchronize bridge clock",
-          "show_panel": "Show sidebar panel"
+          "show_panel": "Show sidebar panel",
+          "push_updates": "Instant updates (push stream, LoRa Lights firmware)"
+        },
+        "data_description": {
+          "push_updates": "Listen to the bridge's event stream and refresh at once on changes. Bridges without the stream keep polling."
         }
       }
     }
