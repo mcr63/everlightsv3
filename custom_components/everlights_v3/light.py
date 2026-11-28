@@ -167,7 +167,8 @@ class ZoneLight(ZoneEntity, LightEntity, RestoreEntity):
         await self.coordinator.api.sequence(self.serial, body)
         self.last_sequence = body.copy()
 
-        self.coordinator.delayed_refresh()
+        if not self.coordinator.stream.connected:  # the stream reports changes
+            self.coordinator.delayed_refresh()
         self.async_write_ha_state()
 
     async def async_set_pattern(
@@ -209,7 +210,8 @@ class ZoneLight(ZoneEntity, LightEntity, RestoreEntity):
     async def async_turn_off(self, **kwargs):
         self.stop_playlist()
         await self.coordinator.api.sequence(self.serial)
-        self.coordinator.delayed_refresh()
+        if not self.coordinator.stream.connected:  # the stream reports changes
+            self.coordinator.delayed_refresh()
 
     async def async_play_preset(self, preset, _playlist=False):
         if not _playlist:

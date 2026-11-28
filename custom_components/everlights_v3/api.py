@@ -98,7 +98,7 @@ class SseParser:
                 raise StreamUnavailable("Stream event too large")
         elif field == "id" and "\0" not in value:
             self.last_event_id = value
-        elif field == "retry" and value.isdigit():
+        elif field == "retry" and value.isascii() and value.isdigit():
             self.retry = int(value)
         return None
 

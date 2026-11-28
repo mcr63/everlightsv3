@@ -67,7 +67,9 @@ def test_utf8_split_and_bom():
 
 def test_field_rules():
     parser = SseParser()
-    events = parser.feed(b"id: 7\nretry: 1500\nretry: soon\nfoo: bar\ndata\n\n")
+    events = parser.feed(
+        b"id: 7\nretry: 1500\nretry: soon\nretry: \xc2\xb2\nfoo: bar\ndata\n\n"
+    )
     assert events == [SseEvent("message", "", "7")]
     assert parser.retry == 1500
 

@@ -16,7 +16,7 @@ Each bridge has options for polling interval (10 seconds by default, range 5–3
 
 Each zone has an RGB light and a Playlist switch. Lights expose current pattern, effects, and alias as attributes. Zone diagnostics include RSSI, SNR, and reboot count. Bridge diagnostics include reboot count, cloud outage duration, firmware, and Cloud reachable. Noisy diagnostic entities start disabled; enable them in the entity settings if needed.
 
-The bridge updates active state a few seconds after a command. The integration requests a refresh after five seconds. Brightness scales pattern RGB channels; the bridge has no separate brightness field. An unscaled pattern is kept in memory and restored across Home Assistant restarts to avoid rounding loss when changing brightness repeatedly. Plain turn-on restores the previous pattern, or starts with warm white `FF9A3C`.
+The bridge updates active state a few seconds after a command. The integration requests a refresh after five seconds, unless the push stream is connected (the bridge then reports the change itself). Brightness scales pattern RGB channels; the bridge has no separate brightness field. An unscaled pattern is kept in memory and restored across Home Assistant restarts to avoid rounding loss when changing brightness repeatedly. Plain turn-on restores the previous pattern, or starts with warm white `FF9A3C`.
 
 ## Instant updates
 

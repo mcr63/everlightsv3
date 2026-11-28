@@ -208,6 +208,37 @@ async def test_reconnect_backoff(hass, bridge, waits):
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_retry_hint_is_minimum_delay(hass, bridge, waits):
+    short = LiveResponse()
+    short.send("retry: 5000\n\n" + HELLO % 1)
+    short.end()
+    stream_responses(bridge, [short])
+    with mock.patch(
+        "custom_components.everlights_v3.coordinator.random.random", return_value=0
+    ):
+        entry = await setup(hass)
+        await settle(hass)
+    assert waits == [5]
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_commands_skip_delayed_refresh_while_streaming(hass, bridge, waits):
+    live = LiveResponse()
+    stream_responses(bridge, [live])
+    entry = await setup(hass)
+    light = entry.runtime_data.lights["test-zone"]
+    bridge.post(URL + "/zones/test-zone/sequence", status=200)
+    bridge.delete(URL + "/zones/test-zone/sequence", status=204)
+    await light.async_set_pattern(["FF8040"])
+    assert len(entry.runtime_data.pending_refreshes) == 1  # not streaming yet
+    live.send(HELLO % 1)
+    await settle(hass)
+    await light.async_set_pattern(["FF8040"])
+    await light.async_turn_off()
+    assert len(entry.runtime_data.pending_refreshes) == 1
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 def flapping(count):
     responses = []
     for boot in range(count):

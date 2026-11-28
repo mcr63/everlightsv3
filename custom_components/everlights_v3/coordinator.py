@@ -125,6 +125,7 @@ class StreamListener:
         self.firmware = None
         self._failures = 0
         self._up_since = None
+        self._retry_ms = None
         self._task = None
         self._listeners = []
         self._change_seq = 0
@@ -242,6 +243,9 @@ class StreamListener:
             self._up_since = None
             self._failures += 1
             delay = backoff_delay(self._failures)
+            if self._retry_ms is not None:
+                # The server's "retry:" hint is a floor, capped at the maximum.
+                delay = max(delay, min(self._retry_ms / 1000, STREAM_BACKOFF_MAX))
             LOGGER.debug(
                 "Push stream down (%s); retrying in %.1f s", self.last_error, delay
             )
@@ -252,14 +256,18 @@ class StreamListener:
 
     async def _listen(self) -> None:
         parser = SseParser()
-        async with self.coordinator.api.stream() as content:
-            while True:
-                async with asyncio.timeout(STREAM_READ_TIMEOUT):
-                    chunk = await content.readany()
-                if not chunk:
-                    return
-                for event in parser.feed(chunk):
-                    self._handle(event)
+        try:
+            async with self.coordinator.api.stream() as content:
+                while True:
+                    async with asyncio.timeout(STREAM_READ_TIMEOUT):
+                        chunk = await content.readany()
+                    if not chunk:
+                        return
+                    for event in parser.feed(chunk):
+                        self._handle(event)
+        finally:
+            if parser.retry is not None:
+                self._retry_ms = parser.retry
 
     @callback
     def _handle(self, event) -> None:
