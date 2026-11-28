@@ -20,7 +20,7 @@ The bridge updates active state a few seconds after a command. The integration r
 
 ## Instant updates
 
-Bridges running LoRa Lights firmware offer an event stream at `/v1/stream`. The integration listens to it and refreshes within a second of any change, including changes made outside Home Assistant. While the stream is connected, polling slows to every five minutes as a safety net. If the stream drops, polling returns to the normal interval at once and the integration reconnects with backoff (1 to 60 seconds).
+Bridges running LoRa Lights firmware offer an event stream at `/v1/stream`. The integration listens to it and refreshes within a second of any change, including changes made outside Home Assistant. While the stream is connected, polling slows to once a minute as a safety net (or your polling interval, if longer). If the stream drops, polling returns to the normal interval at once and the integration reconnects with backoff (1 to 60 seconds).
 
 Bridges without the stream, such as the vendor EverLights bridge, answer 404. The integration then keeps polling as before and does not try the stream again until it is reloaded. You can turn the stream off with the **Instant updates** option. The stream's status is in the integration's diagnostics and in the **Push updates** diagnostic entity, which starts disabled.
 

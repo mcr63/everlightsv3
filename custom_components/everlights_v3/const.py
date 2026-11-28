@@ -11,7 +11,7 @@ LOGGER = logging.getLogger(__package__)
 PLATFORMS = ["light", "sensor", "binary_sensor", "switch"]
 
 # Push stream (GET /v1/stream on LoRa Lights firmware).
-PUSH_POLL_INTERVAL = timedelta(minutes=5)  # safety-net poll while the stream is up
+PUSH_POLL_INTERVAL = timedelta(seconds=60)  # safety-net poll while the stream is up
 STREAM_READ_TIMEOUT = 45  # seconds without any bytes (pings come every 15 s)
 STREAM_BACKOFF_MIN = 1
 STREAM_BACKOFF_MAX = 60

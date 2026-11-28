@@ -26,10 +26,9 @@ from .const import (
     STREAM_STABLE_AFTER,
 )
 
-# Cooldown between coordinator refreshes requested by entities or the stream.
-# The Home Assistant default is 10 s, which would hold back a second change
-# arriving soon after the first and defeat push updates.
-REQUEST_REFRESH_COOLDOWN = 1.0
+# Cooldown between coordinator refreshes requested by entities. The Home
+# Assistant default is 10 s; stream refreshes do not go through it.
+REQUEST_REFRESH_COOLDOWN = 2.0
 
 
 class BridgeCoordinator(DataUpdateCoordinator):
@@ -48,15 +47,17 @@ class BridgeCoordinator(DataUpdateCoordinator):
         self.entry = entry
         self.lights = {}
         self.pending_refreshes = set()
+        self.push_healthy = False
         self.stream = StreamListener(hass, self)
 
     @callback
     def set_push_healthy(self, healthy: bool) -> None:
         """Poll slowly while the stream is up; return to normal when it drops."""
+        if healthy == self.push_healthy:
+            return
+        self.push_healthy = healthy
         if healthy:
             self.update_interval = max(self.poll_interval, PUSH_POLL_INTERVAL)
-            return
-        if self.update_interval == self.poll_interval:
             return
         self.update_interval = self.poll_interval
         # Catch up on anything missed and reschedule at the normal interval.

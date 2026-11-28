@@ -270,7 +270,7 @@ async def test_poll_interval_switching(hass, bridge, waits):
     assert coordinator.update_interval.total_seconds() == 10
     first.send(HELLO % 1)
     await settle(hass)
-    assert coordinator.update_interval.total_seconds() == 300
+    assert coordinator.update_interval.total_seconds() == 60
     before = zone_fetches(bridge)
     first.end()
     await settle(hass, 0.5)
@@ -279,9 +279,25 @@ async def test_poll_interval_switching(hass, bridge, waits):
     assert zone_fetches(bridge) == before + 1
     second.send(HELLO % 2)  # bridge rebooted
     await settle(hass, 1.1)  # past the coordinator's request cooldown
-    assert coordinator.update_interval.total_seconds() == 300
+    assert coordinator.update_interval.total_seconds() == 60
     assert coordinator.stream.boot == 2
     assert zone_fetches(bridge) >= before + 2
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_catch_up_when_scan_interval_is_slow(hass, bridge, waits):
+    live = LiveResponse()
+    stream_responses(bridge, [live])
+    entry = await setup(hass, {"scan_interval": 120})
+    coordinator = entry.runtime_data
+    live.send(HELLO % 1)
+    await settle(hass)
+    assert coordinator.update_interval.total_seconds() == 120
+    before = zone_fetches(bridge)
+    live.end()
+    await settle(hass, 0.5)
+    assert not coordinator.push_healthy
+    assert zone_fetches(bridge) == before + 1
     await hass.config_entries.async_unload(entry.entry_id)
 
 
