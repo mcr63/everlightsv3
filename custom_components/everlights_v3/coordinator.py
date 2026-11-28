@@ -23,6 +23,7 @@ from .const import (
     STREAM_BACKOFF_MIN,
     STREAM_DEBOUNCE,
     STREAM_READ_TIMEOUT,
+    STREAM_STABLE_AFTER,
 )
 
 # Cooldown between coordinator refreshes requested by entities or the stream.
@@ -122,6 +123,7 @@ class StreamListener:
         self.boot = None
         self.firmware = None
         self._failures = 0
+        self._up_since = None
         self._task = None
         self._listeners = []
         self._change_seq = 0
@@ -229,6 +231,14 @@ class StreamListener:
                 self.last_error = f"No data for {STREAM_READ_TIMEOUT} s"
             except Exception as err:  # noqa: BLE001 - never let the task die
                 self.last_error = str(err) or type(err).__name__
+            # Only a connection that stayed up resets the backoff, so a bridge
+            # that says hello and drops keeps backing off instead of looping.
+            if (
+                self._up_since is not None
+                and self.hass.loop.time() - self._up_since >= STREAM_STABLE_AFTER
+            ):
+                self._failures = 0
+            self._up_since = None
             self._failures += 1
             delay = backoff_delay(self._failures)
             LOGGER.debug(
@@ -266,7 +276,7 @@ class StreamListener:
             self.boot, self.firmware = boot, hello.get("fw")
             self.last_connected = self.last_event
             self.last_error = None
-            self._failures = 0
+            self._up_since = self.hass.loop.time()
             self._set_state("connected")
             if reconnect or rebooted:
                 # Changes may have been missed while disconnected or rebooting.

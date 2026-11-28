@@ -199,11 +199,53 @@ async def test_reconnect_backoff(hass, bridge, waits):
         entry = await setup(hass)
         await settle(hass)
     stream = entry.runtime_data.stream
-    # 503, connect error, 500 back off 1, 2, 4 s; a healthy hello resets it.
-    assert waits == [1, 2, 4, 1]
+    # 503, connect error, 500 back off 1, 2, 4 s; a hello that drops at once
+    # does not reset the backoff.
+    assert waits == [1, 2, 4, 8]
     assert stream.reconnect_count == 4
     assert stream_requests(bridge) == 5
     assert stream.state == "connecting"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+def flapping(count):
+    responses = []
+    for boot in range(count):
+        short = LiveResponse()
+        short.send(HELLO % (boot + 1))
+        short.end()
+        responses.append(short)
+    return responses
+
+
+async def test_flapping_bridge_keeps_backing_off(hass, bridge, waits):
+    stream_responses(bridge, flapping(6))
+    with mock.patch(
+        "custom_components.everlights_v3.coordinator.random.random", return_value=0
+    ):
+        entry = await setup(hass)
+        before = zone_fetches(bridge)
+        await settle(hass, 0.5)
+    assert waits == [1, 2, 4, 8, 16, 32]
+    # Refreshes are coalesced: at most one per hello and one per drop.
+    assert zone_fetches(bridge) - before <= 12
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_stable_connection_resets_backoff(hass, bridge, waits):
+    stream_responses(bridge, flapping(3))
+    with (
+        mock.patch(
+            "custom_components.everlights_v3.coordinator.random.random",
+            return_value=0,
+        ),
+        mock.patch(
+            "custom_components.everlights_v3.coordinator.STREAM_STABLE_AFTER", 0
+        ),
+    ):
+        entry = await setup(hass)
+        await settle(hass)
+    assert waits == [1, 1, 1]
     await hass.config_entries.async_unload(entry.entry_id)
 
 

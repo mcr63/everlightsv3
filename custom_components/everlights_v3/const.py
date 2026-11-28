@@ -15,4 +15,5 @@ PUSH_POLL_INTERVAL = timedelta(minutes=5)  # safety-net poll while the stream is
 STREAM_READ_TIMEOUT = 45  # seconds without any bytes (pings come every 15 s)
 STREAM_BACKOFF_MIN = 1
 STREAM_BACKOFF_MAX = 60
+STREAM_STABLE_AFTER = 60  # seconds up before a drop resets the backoff
 STREAM_DEBOUNCE = 0.3  # seconds; one refresh per burst of change events
